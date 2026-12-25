@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 void main() {
   runApp(const StudentIDApp());
@@ -118,6 +119,7 @@ class StudentProfileScreen extends StatelessWidget {
                       icon: Icons.badge_outlined,
                       title: 'Matric Number',
                       value: '24/10MSS077',
+                      copyable: true,
                     ),
 
                     Divider(),
@@ -227,16 +229,19 @@ class StudentProfileScreen extends StatelessWidget {
 }
 
 // Reusable widget for academic information
+
 class InfoTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String value;
+  final bool copyable;
 
   const InfoTile({
     super.key,
     required this.icon,
     required this.title,
     required this.value,
+    this.copyable = false,
   });
 
   @override
@@ -246,15 +251,39 @@ class InfoTile extends StatelessWidget {
       leading: Icon(icon, color: Colors.blue),
       title: Text(
         title,
-        style: const TextStyle(fontSize: 13, color: Colors.grey),
+        style: const TextStyle(
+          fontSize: 13,
+          color: Colors.grey,
+        ),
       ),
       subtitle: Text(
         value,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+        ),
       ),
+      trailing: copyable
+          ? IconButton(
+        icon: const Icon(Icons.copy, size: 18),
+        tooltip: 'Copy $title',
+        onPressed: () async {
+          await Clipboard.setData(
+            ClipboardData(text: value),
+          );
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('$title copied!'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        },
+      )
+          : null,
     );
   }
 }
+
 
 // Reusable widget for contact information
 class ContactTile extends StatelessWidget {
