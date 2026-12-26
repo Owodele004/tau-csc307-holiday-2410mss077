@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
 void main() {
   runApp(const SpendWiseApp());
@@ -39,6 +41,28 @@ class Transaction {
     required this.category,
     required this.date,
   });
+
+  // Convert transaction into a format that can be saved
+  Map<String, dynamic> toJson() {
+    return {
+      'title': title,
+      'amount': amount,
+      'type': type,
+      'category': category,
+      'date': date.toIso8601String(),
+    };
+  }
+
+  // Rebuild transaction from saved data
+  factory Transaction.fromJson(Map<String, dynamic> json) {
+    return Transaction(
+      title: json['title'],
+      amount: (json['amount'] as num).toDouble(),
+      type: json['type'],
+      category: json['category'],
+      date: DateTime.parse(json['date']),
+    );
+  }
 }
 
 class DashboardScreen extends StatefulWidget {
@@ -50,6 +74,43 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final List<Transaction> transactions = [];
+  @override
+  void initState() {
+    super.initState();
+    loadTransactions();
+  }
+
+// Load previously saved transactions
+  Future<void> loadTransactions() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final savedTransactions = prefs.getString('transactions');
+
+    if (savedTransactions != null) {
+      final List<dynamic> decodedData = jsonDecode(savedTransactions);
+
+      final loadedTransactions = decodedData.map((item) {
+        return Transaction.fromJson(item as Map<String, dynamic>);
+      }).toList();
+
+      if (!mounted) return;
+
+      setState(() {
+        transactions.addAll(loadedTransactions);
+      });
+    }
+  }
+
+// Save transactions to local storage
+  Future<void> saveTransactions() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final encodedData = jsonEncode(
+      transactions.map((transaction) => transaction.toJson()).toList(),
+    );
+
+    await prefs.setString('transactions', encodedData);
+  }
 
   double get totalIncome {
     return transactions
@@ -77,10 +138,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (context) => const AddTransactionForm(),
     );
 
-    if (result != null) {
-      setState(() {
-        transactions.insert(0, result);
-      });
+if (result != null) {
+setState(() {
+transactions.insert(0, result);
+});
+
+await saveTransactions();
+
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
