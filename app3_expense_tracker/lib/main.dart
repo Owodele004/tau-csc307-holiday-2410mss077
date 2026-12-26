@@ -1,7 +1,7 @@
 
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
 
 void main() {
   runApp(const SpendWiseApp());
@@ -27,6 +27,8 @@ class SpendWiseApp extends StatelessWidget {
   }
 }
 
+// TRANSACTION MODEL
+
 class Transaction {
   final String title;
   final double amount;
@@ -42,7 +44,6 @@ class Transaction {
     required this.date,
   });
 
-  // Convert transaction into a format that can be saved
   Map<String, dynamic> toJson() {
     return {
       'title': title,
@@ -53,7 +54,6 @@ class Transaction {
     };
   }
 
-  // Rebuild transaction from saved data
   factory Transaction.fromJson(Map<String, dynamic> json) {
     return Transaction(
       title: json['title'],
@@ -65,6 +65,8 @@ class Transaction {
   }
 }
 
+// DASHBOARD SCREEN
+
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
@@ -74,23 +76,31 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final List<Transaction> transactions = [];
+
+  int selectedIndex = 0;
+  String selectedFilter = 'All';
+
   @override
   void initState() {
     super.initState();
     loadTransactions();
   }
 
-// Load previously saved transactions
+  // LOAD SAVED TRANSACTIONS
+
   Future<void> loadTransactions() async {
     final prefs = await SharedPreferences.getInstance();
-
     final savedTransactions = prefs.getString('transactions');
 
-    if (savedTransactions != null) {
+    if (savedTransactions == null) return;
+
+    try {
       final List<dynamic> decodedData = jsonDecode(savedTransactions);
 
       final loadedTransactions = decodedData.map((item) {
-        return Transaction.fromJson(item as Map<String, dynamic>);
+        return Transaction.fromJson(
+          item as Map<String, dynamic>,
+        );
       }).toList();
 
       if (!mounted) return;
@@ -98,10 +108,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       setState(() {
         transactions.addAll(loadedTransactions);
       });
+    } catch (e) {
+      debugPrint('Error loading transactions: $e');
     }
   }
 
-// Save transactions to local storage
+  // SAVE TRANSACTIONS
+
   Future<void> saveTransactions() async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -112,16 +125,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await prefs.setString('transactions', encodedData);
   }
 
+  // CALCULATE TOTALS
+
   double get totalIncome {
     return transactions
         .where((t) => t.type == 'Income')
-        .fold(0, (sum, t) => sum + t.amount);
+        .fold(0.0, (sum, t) => sum + t.amount);
   }
 
   double get totalExpenses {
     return transactions
         .where((t) => t.type == 'Expense')
-        .fold(0, (sum, t) => sum + t.amount);
+        .fold(0.0, (sum, t) => sum + t.amount);
   }
 
   double get totalBalance => totalIncome - totalExpenses;
@@ -129,6 +144,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String money(double amount) {
     return '₦${amount.toStringAsFixed(2)}';
   }
+
+  // ADD TRANSACTION
 
   Future<void> addTransaction() async {
     final result = await showModalBottomSheet<Transaction>(
@@ -138,23 +155,60 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (context) => const AddTransactionForm(),
     );
 
-if (result != null) {
-setState(() {
-transactions.insert(0, result);
-});
+    if (result != null) {
+      setState(() {
+        transactions.insert(0, result);
+      });
 
-await saveTransactions();
+      await saveTransactions();
 
+      if (!mounted) return;
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Transaction added successfully!'),
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Transaction added successfully!'),
+        ),
+      );
     }
   }
+
+  // DELETE TRANSACTION WITH UNDO
+
+  Future<void> deleteTransaction(int index) async {
+    final deletedTransaction = transactions[index];
+
+    setState(() {
+      transactions.removeAt(index);
+    });
+
+    await saveTransactions();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${deletedTransaction.title} deleted'),
+        action: SnackBarAction(
+          label: 'UNDO',
+          onPressed: () {
+            setState(() {
+              final restoreIndex = index > transactions.length
+                  ? transactions.length
+                  : index;
+
+              transactions.insert(restoreIndex, deletedTransaction);
+            });
+
+            saveTransactions();
+          },
+        ),
+      ),
+    );
+  }
+
+  // CATEGORY ICONS
 
   IconData categoryIcon(String category) {
     switch (category) {
@@ -173,6 +227,8 @@ await saveTransactions();
     }
   }
 
+  // CATEGORY COLORS
+
   Color categoryColor(String category) {
     switch (category) {
       case 'Food':
@@ -190,167 +246,268 @@ await saveTransactions();
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFF5F7FB),
-        title: const Text(
-          'SpendWise',
-          style: TextStyle(fontWeight: FontWeight.bold),
+  // TRANSACTION TILE
+
+  Widget transactionTile(
+      Transaction transaction, {
+        bool showDelete = false,
+        VoidCallback? onDelete,
+      }) {
+    final isIncome = transaction.type == 'Income';
+
+    return Card(
+      color: Colors.white,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: categoryColor(transaction.category)
+              .withValues(alpha: 0.12),
+          child: Icon(
+            categoryIcon(transaction.category),
+            color: categoryColor(transaction.category),
+          ),
         ),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: CircleAvatar(
-              backgroundColor: Color(0xFFDBEAFE),
-              child: Icon(Icons.person, color: Color(0xFF2563EB)),
+        title: Text(
+          transaction.title,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          '${transaction.category} • '
+              '${transaction.date.day}/${transaction.date.month}/${transaction.date.year}',
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${isIncome ? '+' : '-'}${money(transaction.amount)}',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: isIncome ? Colors.green : Colors.red,
+              ),
+            ),
+            if (showDelete)
+              IconButton(
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.red,
+                ),
+                onPressed: onDelete,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // HOME DASHBOARD
+
+  Widget dashboardBody() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Welcome back!',
+            style: TextStyle(fontSize: 16, color: Colors.grey),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Your financial overview',
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
             ),
           ),
-        ],
-      ),
+          const SizedBox(height: 20),
 
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Welcome back!',
-              style: TextStyle(fontSize: 16, color: Colors.grey),
+          // BALANCE CARD
+
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2563EB),
+              borderRadius: BorderRadius.circular(20),
             ),
-            const SizedBox(height: 5),
-            const Text(
-              'Your financial overview',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-
-            // Balance Card
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: const Color(0xFF2563EB),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Total Balance',
-                    style: TextStyle(color: Colors.white70, fontSize: 15),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    money(totalBalance),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 30,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Income and Expense Cards
-            Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: summaryCard(
-                    'Income',
-                    money(totalIncome),
-                    Icons.arrow_downward,
-                    Colors.green,
-                  ),
+                const Text(
+                  'Total Balance',
+                  style: TextStyle(color: Colors.white70, fontSize: 15),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: summaryCard(
-                    'Expenses',
-                    money(totalExpenses),
-                    Icons.arrow_upward,
-                    Colors.red,
+                const SizedBox(height: 10),
+                Text(
+                  money(totalBalance),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 30,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ],
             ),
+          ),
 
-            const SizedBox(height: 28),
+          const SizedBox(height: 20),
 
-            const Text(
-              'Recent Transactions',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
+          // INCOME AND EXPENSE CARDS
 
-            const SizedBox(height: 12),
-
-            if (transactions.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(25),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.receipt_long,
-                        size: 45,
-                        color: Colors.grey,
-                      ),
-                      SizedBox(height: 10),
-                      Text(
-                        'No transactions yet.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                      Text(
-                        'Tap + to add your first transaction.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ],
-                  ),
+          Row(
+            children: [
+              Expanded(
+                child: summaryCard(
+                  'Income',
+                  money(totalIncome),
+                  Icons.arrow_downward,
+                  Colors.green,
                 ),
-              )
-            else
-              ...transactions.take(5).map((transaction) {
-                final isIncome = transaction.type == 'Income';
-
-                return transactionTile(
-                  transaction.title,
-                  '${transaction.date.day}/${transaction.date.month}/${transaction.date.year}',
-                  '${isIncome ? '+' : '-'}${money(transaction.amount)}',
-                  categoryIcon(transaction.category),
-                  categoryColor(transaction.category),
-                );
-              }),
-          ],
-        ),
-      ),
-
-      floatingActionButton: FloatingActionButton(
-        onPressed: addTransaction,
-        backgroundColor: const Color(0xFF2563EB),
-        foregroundColor: Colors.white,
-        child: const Icon(Icons.add),
-      ),
-
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 0,
-        selectedItemColor: const Color(0xFF2563EB),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home),
-            label: 'Home',
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: summaryCard(
+                  'Expenses',
+                  money(totalExpenses),
+                  Icons.arrow_upward,
+                  Colors.red,
+                ),
+              ),
+            ],
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.receipt_long),
-            label: 'Transactions',
+
+          const SizedBox(height: 28),
+
+          const Text(
+            'Recent Transactions',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
           ),
+
+          const SizedBox(height: 12),
+
+          if (transactions.isEmpty)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(25),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.receipt_long,
+                      size: 45,
+                      color: Colors.grey,
+                    ),
+                    SizedBox(height: 10),
+                    Text(
+                      'No transactions yet.',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                    Text(
+                      'Tap + to add your first transaction.',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ...transactions.take(5).map(
+                  (transaction) => transactionTile(transaction),
+            ),
         ],
       ),
     );
   }
+
+  // TRANSACTION HISTORY SCREEN
+
+  Widget transactionHistoryScreen() {
+    final filteredTransactions = transactions.where((transaction) {
+      if (selectedFilter == 'All') return true;
+      return transaction.type == selectedFilter;
+    }).toList();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Manage all your transactions',
+                style: TextStyle(color: Colors.grey, fontSize: 15),
+              ),
+              const SizedBox(height: 18),
+
+              // FILTER BUTTONS
+
+              Wrap(
+                spacing: 10,
+                children: ['All', 'Income', 'Expense'].map((filter) {
+                  return ChoiceChip(
+                    label: Text(filter),
+                    selected: selectedFilter == filter,
+                    onSelected: (selected) {
+                      setState(() {
+                        selectedFilter = filter;
+                      });
+                    },
+                    selectedColor: const Color(0xFFDBEAFE),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+
+        // TRANSACTION LIST
+
+        Expanded(
+          child: filteredTransactions.isEmpty
+              ? const Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.receipt_long,
+                  size: 55,
+                  color: Colors.grey,
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'No transactions found.',
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ],
+            ),
+          )
+              : ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: filteredTransactions.length,
+            itemBuilder: (context, index) {
+              final transaction = filteredTransactions[index];
+
+              final originalIndex = transactions.indexOf(transaction);
+
+              return transactionTile(
+                transaction,
+                showDelete: true,
+                onDelete: () {
+                  deleteTransaction(originalIndex);
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // SUMMARY CARD
 
   Widget summaryCard(
       String title,
@@ -383,38 +540,63 @@ await saveTransactions();
     );
   }
 
-  Widget transactionTile(
-      String title,
-      String date,
-      String amount,
-      IconData icon,
-      Color color,
-      ) {
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: 0.12),
-          child: Icon(icon, color: color),
-        ),
+  // MAIN BUILD
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFF5F7FB),
         title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          selectedIndex == 0 ? 'SpendWise' : 'Transaction History',
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        subtitle: Text(date),
-        trailing: Text(
-          amount,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: amount.startsWith('+') ? Colors.green : Colors.red,
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 16),
+            child: CircleAvatar(
+              backgroundColor: Color(0xFFDBEAFE),
+              child: Icon(Icons.person, color: Color(0xFF2563EB)),
+            ),
           ),
-        ),
+        ],
+      ),
+
+      body: selectedIndex == 0
+          ? dashboardBody()
+          : transactionHistoryScreen(),
+
+      floatingActionButton: FloatingActionButton(
+        onPressed: addTransaction,
+        backgroundColor: const Color(0xFF2563EB),
+        foregroundColor: Colors.white,
+        child: const Icon(Icons.add),
+      ),
+
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: selectedIndex,
+        selectedItemColor: const Color(0xFF2563EB),
+        onTap: (index) {
+          setState(() {
+            selectedIndex = index;
+          });
+        },
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.receipt_long),
+            label: 'Transactions',
+          ),
+        ],
       ),
     );
   }
 }
+
+// ADD TRANSACTION FORM
 
 class AddTransactionForm extends StatefulWidget {
   const AddTransactionForm({super.key});
@@ -449,6 +631,8 @@ class _AddTransactionFormState extends State<AddTransactionForm> {
     super.dispose();
   }
 
+  // DATE PICKER
+
   Future<void> chooseDate() async {
     final date = await showDatePicker(
       context: context,
@@ -463,6 +647,8 @@ class _AddTransactionFormState extends State<AddTransactionForm> {
       });
     }
   }
+
+  // SAVE TRANSACTION
 
   void saveTransaction() {
     if (!_formKey.currentState!.validate()) return;
@@ -537,9 +723,11 @@ class _AddTransactionFormState extends State<AddTransactionForm> {
                 ),
                 validator: (value) {
                   final amount = double.tryParse(value ?? '');
+
                   if (amount == null || amount <= 0) {
                     return 'Enter a valid amount greater than zero';
                   }
+
                   return null;
                 },
               ),
