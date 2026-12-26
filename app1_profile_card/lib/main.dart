@@ -79,15 +79,12 @@ class StudentProfileScreen extends StatelessWidget {
           children: [
 
             // Profile Avatar
-            const CircleAvatar(
-              radius: 55,
-              backgroundColor: Colors.blue,
-              child: Icon(
-                Icons.person,
-                size: 65,
-                color: Colors.white,
-              ),
-            ),
+          // Profile Avatar
+          const CircleAvatar(
+          radius: 55,
+          backgroundColor: Colors.blue,
+          backgroundImage: AssetImage('assets/images/student_avatar.webp'),
+        ),
 
             const SizedBox(height: 16),
 
