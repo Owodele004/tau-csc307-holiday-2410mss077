@@ -25,8 +25,106 @@ class SpendWiseApp extends StatelessWidget {
   }
 }
 
-class DashboardScreen extends StatelessWidget {
+class Transaction {
+  final String title;
+  final double amount;
+  final String type;
+  final String category;
+  final DateTime date;
+
+  Transaction({
+    required this.title,
+    required this.amount,
+    required this.type,
+    required this.category,
+    required this.date,
+  });
+}
+
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  final List<Transaction> transactions = [];
+
+  double get totalIncome {
+    return transactions
+        .where((t) => t.type == 'Income')
+        .fold(0, (sum, t) => sum + t.amount);
+  }
+
+  double get totalExpenses {
+    return transactions
+        .where((t) => t.type == 'Expense')
+        .fold(0, (sum, t) => sum + t.amount);
+  }
+
+  double get totalBalance => totalIncome - totalExpenses;
+
+  String money(double amount) {
+    return '₦${amount.toStringAsFixed(2)}';
+  }
+
+  Future<void> addTransaction() async {
+    final result = await showModalBottomSheet<Transaction>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (context) => const AddTransactionForm(),
+    );
+
+    if (result != null) {
+      setState(() {
+        transactions.insert(0, result);
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Transaction added successfully!'),
+          ),
+        );
+      }
+    }
+  }
+
+  IconData categoryIcon(String category) {
+    switch (category) {
+      case 'Food':
+        return Icons.restaurant;
+      case 'Transport':
+        return Icons.directions_bus;
+      case 'Shopping':
+        return Icons.shopping_bag;
+      case 'Bills':
+        return Icons.receipt;
+      case 'Salary':
+        return Icons.work;
+      default:
+        return Icons.category;
+    }
+  }
+
+  Color categoryColor(String category) {
+    switch (category) {
+      case 'Food':
+        return Colors.orange;
+      case 'Transport':
+        return Colors.blue;
+      case 'Shopping':
+        return Colors.purple;
+      case 'Bills':
+        return Colors.red;
+      case 'Salary':
+        return Colors.green;
+      default:
+        return Colors.teal;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,17 +170,17 @@ class DashboardScreen extends StatelessWidget {
                 color: const Color(0xFF2563EB),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'Total Balance',
                     style: TextStyle(color: Colors.white70, fontSize: 15),
                   ),
-                  SizedBox(height: 10),
+                  const SizedBox(height: 10),
                   Text(
-                    '₦150,000.00',
-                    style: TextStyle(
+                    money(totalBalance),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 30,
                       fontWeight: FontWeight.bold,
@@ -100,7 +198,7 @@ class DashboardScreen extends StatelessWidget {
                 Expanded(
                   child: summaryCard(
                     'Income',
-                    '₦200,000',
+                    money(totalIncome),
                     Icons.arrow_downward,
                     Colors.green,
                   ),
@@ -109,7 +207,7 @@ class DashboardScreen extends StatelessWidget {
                 Expanded(
                   child: summaryCard(
                     'Expenses',
-                    '₦50,000',
+                    money(totalExpenses),
                     Icons.arrow_upward,
                     Colors.red,
                   ),
@@ -126,31 +224,51 @@ class DashboardScreen extends StatelessWidget {
 
             const SizedBox(height: 12),
 
-            transactionTile(
-              'Food',
-              'Today',
-              '-₦8,000',
-              Icons.restaurant,
-              Colors.orange,
-            ),
+            if (transactions.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(25),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.receipt_long,
+                        size: 45,
+                        color: Colors.grey,
+                      ),
+                      SizedBox(height: 10),
+                      Text(
+                        'No transactions yet.',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                      Text(
+                        'Tap + to add your first transaction.',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              ...transactions.take(5).map((transaction) {
+                final isIncome = transaction.type == 'Income';
 
-            transactionTile(
-              'Transport',
-              'Yesterday',
-              '-₦5,000',
-              Icons.directions_bus,
-              Colors.blue,
-            ),
-
-            transactionTile(
-              'Freelance Payment',
-              'Dec 20',
-              '+₦50,000',
-              Icons.work,
-              Colors.green,
-            ),
+                return transactionTile(
+                  transaction.title,
+                  '${transaction.date.day}/${transaction.date.month}/${transaction.date.year}',
+                  '${isIncome ? '+' : '-'}${money(transaction.amount)}',
+                  categoryIcon(transaction.category),
+                  categoryColor(transaction.category),
+                );
+              }),
           ],
         ),
+      ),
+
+      floatingActionButton: FloatingActionButton(
+        onPressed: addTransaction,
+        backgroundColor: const Color(0xFF2563EB),
+        foregroundColor: Colors.white,
+        child: const Icon(Icons.add),
       ),
 
       bottomNavigationBar: BottomNavigationBar(
@@ -217,13 +335,234 @@ class DashboardScreen extends StatelessWidget {
           backgroundColor: color.withValues(alpha: 0.12),
           child: Icon(icon, color: color),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         subtitle: Text(date),
         trailing: Text(
           amount,
           style: TextStyle(
             fontWeight: FontWeight.bold,
             color: amount.startsWith('+') ? Colors.green : Colors.red,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AddTransactionForm extends StatefulWidget {
+  const AddTransactionForm({super.key});
+
+  @override
+  State<AddTransactionForm> createState() => _AddTransactionFormState();
+}
+
+class _AddTransactionFormState extends State<AddTransactionForm> {
+  final _formKey = GlobalKey<FormState>();
+
+  final titleController = TextEditingController();
+  final amountController = TextEditingController();
+
+  String selectedType = 'Expense';
+  String selectedCategory = 'Food';
+  DateTime selectedDate = DateTime.now();
+
+  final List<String> categories = [
+    'Food',
+    'Transport',
+    'Shopping',
+    'Bills',
+    'Salary',
+    'Other',
+  ];
+
+  @override
+  void dispose() {
+    titleController.dispose();
+    amountController.dispose();
+    super.dispose();
+  }
+
+  Future<void> chooseDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+
+    if (date != null) {
+      setState(() {
+        selectedDate = date;
+      });
+    }
+  }
+
+  void saveTransaction() {
+    if (!_formKey.currentState!.validate()) return;
+
+    final amount = double.tryParse(amountController.text.trim());
+
+    if (amount == null || amount <= 0) return;
+
+    final transaction = Transaction(
+      title: titleController.text.trim(),
+      amount: amount,
+      type: selectedType,
+      category: selectedCategory,
+      date: selectedDate,
+    );
+
+    Navigator.pop(context, transaction);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 24,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Add Transaction',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              TextFormField(
+                controller: titleController,
+                decoration: const InputDecoration(
+                  labelText: 'Transaction Title',
+                  hintText: 'e.g. Grocery shopping',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.edit),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter a transaction title';
+                  }
+                  return null;
+                },
+              ),
+
+              const SizedBox(height: 16),
+
+              TextFormField(
+                controller: amountController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Amount (₦)',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.payments),
+                ),
+                validator: (value) {
+                  final amount = double.tryParse(value ?? '');
+                  if (amount == null || amount <= 0) {
+                    return 'Enter a valid amount greater than zero';
+                  }
+                  return null;
+                },
+              ),
+
+              const SizedBox(height: 16),
+
+              const Text(
+                'Transaction Type',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+
+              const SizedBox(height: 8),
+
+              DropdownButtonFormField<String>(
+                initialValue: selectedType,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                ),
+                items: ['Income', 'Expense'].map((type) {
+                  return DropdownMenuItem(
+                    value: type,
+                    child: Text(type),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      selectedType = value;
+                    });
+                  }
+                },
+              ),
+
+              const SizedBox(height: 16),
+
+              const Text(
+                'Category',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+
+              const SizedBox(height: 8),
+
+              DropdownButtonFormField<String>(
+                initialValue: selectedCategory,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                ),
+                items: categories.map((category) {
+                  return DropdownMenuItem(
+                    value: category,
+                    child: Text(category),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      selectedCategory = value;
+                    });
+                  }
+                },
+              ),
+
+              const SizedBox(height: 16),
+
+              OutlinedButton.icon(
+                onPressed: chooseDate,
+                icon: const Icon(Icons.calendar_today),
+                label: Text(
+                  'Date: ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: saveTransaction,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2563EB),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.all(16),
+                  ),
+                  child: const Text('Save Transaction'),
+                ),
+              ),
+            ],
           ),
         ),
       ),
