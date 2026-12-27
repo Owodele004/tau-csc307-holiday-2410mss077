@@ -175,6 +175,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // DELETE TRANSACTION WITH UNDO
 
   Future<void> deleteTransaction(int index) async {
+    if (index < 0 || index >= transactions.length) return;
+
     final deletedTransaction = transactions[index];
 
     setState(() {
@@ -491,14 +493,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
             itemBuilder: (context, index) {
               final transaction = filteredTransactions[index];
 
-              final originalIndex = transactions.indexOf(transaction);
+              final originalIndex =
+              transactions.indexOf(transaction);
 
-              return transactionTile(
-                transaction,
-                showDelete: true,
-                onDelete: () {
+              // SWIPE TO DELETE WITH UNDO
+
+              return Dismissible(
+                key: ValueKey(transaction),
+                direction: DismissDirection.endToStart,
+                background: Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(right: 20),
+                  alignment: Alignment.centerRight,
+                  decoration: BoxDecoration(
+                    color: Colors.red,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.delete,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+                onDismissed: (direction) {
                   deleteTransaction(originalIndex);
                 },
+                child: transactionTile(
+                  transaction,
+                  showDelete: true,
+                  onDelete: () {
+                    deleteTransaction(originalIndex);
+                  },
+                ),
               );
             },
           ),
