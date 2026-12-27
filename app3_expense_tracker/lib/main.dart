@@ -79,6 +79,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   int selectedIndex = 0;
   String selectedFilter = 'All';
+  String selectedCategoryFilter = 'All';
 
   @override
   void initState() {
@@ -428,8 +429,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget transactionHistoryScreen() {
     final filteredTransactions = transactions.where((transaction) {
-      if (selectedFilter == 'All') return true;
-      return transaction.type == selectedFilter;
+      final matchesType = selectedFilter == 'All' ||
+          transaction.type == selectedFilter;
+
+      final matchesCategory = selectedCategoryFilter == 'All' ||
+          transaction.category == selectedCategoryFilter;
+
+      return matchesType && matchesCategory;
     }).toList();
 
     return Column(
@@ -447,8 +453,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               // FILTER BUTTONS
 
+              // TYPE FILTERS
+
               Wrap(
                 spacing: 10,
+                runSpacing: 8,
                 children: ['All', 'Income', 'Expense'].map((filter) {
                   return ChoiceChip(
                     label: Text(filter),
@@ -456,6 +465,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onSelected: (selected) {
                       setState(() {
                         selectedFilter = filter;
+                      });
+                    },
+                    selectedColor: const Color(0xFFDBEAFE),
+                  );
+                }).toList(),
+              ),
+
+              const SizedBox(height: 16),
+
+// CATEGORY FILTERS
+
+              const Text(
+                'Filter by category',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  'All',
+                  'Food',
+                  'Transport',
+                  'Shopping',
+                  'Bills',
+                  'Salary',
+                  'Other',
+                ].map((category) {
+                  return ChoiceChip(
+                    label: Text(category),
+                    selected: selectedCategoryFilter == category,
+                    onSelected: (selected) {
+                      setState(() {
+                        selectedCategoryFilter = category;
                       });
                     },
                     selectedColor: const Color(0xFFDBEAFE),
