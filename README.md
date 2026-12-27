@@ -36,7 +36,8 @@ SpendWise is a personal finance application designed to help users record, monit
 - Add income and expense transactions.
 - Transaction categorization.
 - Transaction history.
-- Filter transactions by All, Income, and Expense.
+- Filter transactions by category.
+- Swipe-to-delete transactions.
 - Delete transactions.
 - Undo deleted transactions.
 - Automatic balance updates.
@@ -70,7 +71,7 @@ SpendWise is a personal finance application designed to help users record, monit
 
 ## Technologies Used
 
-- Flutter
+- Flutter - version 3.50.1
 - Dart
 - Material Design
 - SharedPreferences
